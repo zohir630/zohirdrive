@@ -4,162 +4,165 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
 
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
 
-    private lateinit var statusTv: TextView
-    private lateinit var logTv: TextView
-    private lateinit var toggle: Button
-    private lateinit var scroll: ScrollView
+    private val repo = FirebaseRepo()
+    private lateinit var statusText: TextView
+    private lateinit var notesList: ListView
+    private lateinit var filesList: ListView
+    private var pendingUploadUri: Uri? = null
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun btn(label: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = label
-        isAllCaps = false
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    // Standard system speech-recognition UI — opens only when the user taps the mic.
+    private val speechLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val text = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!text.isNullOrBlank()) handleCommand(text)
+        }
     }
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchSpeechRecognizer()
+        else Toast.makeText(this, "Microphone permission is needed for voice commands", Toast.LENGTH_SHORT).show()
+    }
+
+    private val notifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* no-op: reminders still work without the banner permission on older OS */ }
+
+    // System file picker — the user chooses exactly which file to upload.
+    private val filePicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { startUpload(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B1220"))
-            setPadding(dp(16), dp(36), dp(16), dp(16))
+        statusText = findViewById(R.id.statusText)
+        notesList = findViewById(R.id.notesList)
+        filesList = findViewById(R.id.filesList)
+
+        findViewById<android.widget.Button>(R.id.micButton).setOnClickListener { requestMicAndListen() }
+        findViewById<android.widget.Button>(R.id.uploadButton).setOnClickListener {
+            filePicker.launch(arrayOf("*/*"))
         }
 
-        root.addView(TextView(this).apply {
-            text = "আনরো ড্রাইভ"
-            textSize = 28f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        })
-
-        statusTv = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#9FB3C8"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(10))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        root.addView(statusTv)
 
-        toggle = Button(this).apply {
-            isAllCaps = false
-            textSize = 18f
-            setOnClickListener {
-                if (ListenService.running) {
-                    ListenService.stop(this@MainActivity)
-                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    askPerms()
-                } else {
-                    ListenService.start(this@MainActivity)
-                }
-                postDelayed({ render() }, 500)
+        ensureSignedIn { refreshLists() }
+    }
+
+    private fun requestMicAndListen() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            launchSpeechRecognizer()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun launchSpeechRecognizer() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command, e.g. \"remind me in 10 minutes to call Rafi\"")
+        }
+        speechLauncher.launch(intent)
+    }
+
+    /**
+     * Very small command grammar:
+     *   "remind me in N minutes to <text>"  -> schedules a local notification
+     *   anything else                       -> saved as a note
+     */
+    private fun handleCommand(spoken: String) {
+        statusText.text = "Heard: \"$spoken\""
+        val lower = spoken.lowercase()
+        val reminderMatch = Regex("remind me in (\\d+) minutes? to (.+)").find(lower)
+
+        if (reminderMatch != null) {
+            val minutes = reminderMatch.groupValues[1].toLong()
+            val task = reminderMatch.groupValues[2]
+            val triggerAt = Calendar.getInstance().apply {
+                add(Calendar.MINUTE, minutes.toInt())
+            }.timeInMillis
+            val id = System.currentTimeMillis().toInt()
+            ReminderScheduler.schedule(this, id, task, triggerAt)
+            repo.addNote(
+                NoteItem(text = task, type = "reminder", timeMillis = triggerAt)
+            ) { refreshLists() }
+            Toast.makeText(this, "Reminder set for $minutes min from now", Toast.LENGTH_SHORT).show()
+        } else {
+            repo.addNote(NoteItem(text = spoken, type = "note")) { refreshLists() }
+        }
+    }
+
+    private fun startUpload(uri: Uri) {
+        val name = queryFileName(uri) ?: "file_${System.currentTimeMillis()}"
+        statusText.text = "Uploading $name…"
+        repo.uploadFile(
+            uri, name,
+            onProgress = { pct -> statusText.text = "Uploading $name… $pct%" },
+            onDone = { success, info ->
+                statusText.text = if (success) "Uploaded $name" else "Upload failed: $info"
+                if (success) refreshLists()
             }
-        }
-        root.addView(toggle)
-
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(btn("১. অনুমতি") { askPerms() })
-        row1.addView(btn("২. ওভারলে") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        })
-        root.addView(row1)
-
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(btn("৩. ব্যাটারি") {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-        })
-        row2.addView(btn("৪. অ্যাক্সেসিবিলিটি") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        root.addView(row2)
-
-        root.addView(CheckBox(this).apply {
-            text = "ওয়েক ওয়ার্ড “আনরো” দিয়ে ডাকলে তবেই শুনবে"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.wake
-            setOnCheckedChangeListener { _, c -> Prefs.wake = c }
-        })
-        root.addView(CheckBox(this).apply {
-            text = "শোনার সময় “টুং” শব্দ মিউট (নোটিফিকেশন স্ট্রিম)"
-            setTextColor(Color.WHITE)
-            isChecked = Prefs.muteBeep
-            setOnCheckedChangeListener { _, c -> Prefs.muteBeep = c }
-        })
-
-        val input = EditText(this).apply {
-            hint = "টাইপ করে কমান্ড/শেখান (যেমন: শেখো গান মানে ইউটিউব খোলো)"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            textSize = 14f
-        }
-        root.addView(input)
-        root.addView(Button(this).apply {
-            text = "পাঠান"
-            setOnClickListener {
-                val s = input.text.toString().trim()
-                if (s.isNotEmpty()) {
-                    Engine.process(s)
-                    input.setText("")
-                }
-            }
-        })
-
-        logTv = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#D6E2F0"))
-        }
-        scroll = ScrollView(this).apply {
-            addView(logTv)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        root.addView(scroll)
-
-        setContentView(root)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        Bus.onChange = { render() }
-        render()
-    }
-
-    override fun onPause() {
-        Bus.onChange = null
-        super.onPause()
-    }
-
-    private fun render() {
-        val uid = Brain.uid
-        statusTv.text = Bus.status + if (uid != null) "  •  ☁ যুক্ত" else "  •  ☁ যুক্ত নয়"
-        toggle.text = if (ListenService.running) "⏹  থামান" else "🎙  শুরু করুন"
-        logTv.text = Bus.text()
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
-    }
-
-    private fun askPerms() {
-        val p = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.READ_CONTACTS,
-            Manifest.permission.CALL_PHONE
         )
-        if (Build.VERSION.SDK_INT >= 33) p.add("android.permission.POST_NOTIFICATIONS")
-        requestPermissions(p.toTypedArray(), 1)
+    }
+
+    private fun queryFileName(uri: Uri): String? {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) return cursor.getString(idx)
+        }
+        return null
+    }
+
+    /** Anonymous Firebase auth so Firestore/Storage security rules have a stable uid to check. */
+    private fun ensureSignedIn(onReady: () -> Unit) {
+        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+        if (auth.currentUser != null) { onReady(); return }
+        auth.signInAnonymously()
+            .addOnSuccessListener { onReady() }
+            .addOnFailureListener {
+                Toast.makeText(this, "Sign-in failed: ${it.message}", Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun refreshLists() {
+        repo.listNotes { notes ->
+            val labels = notes.map {
+                if (it.type == "reminder") "⏰ ${it.text}" else "📝 ${it.text}"
+            }
+            notesList.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        }
+        repo.listFiles { files ->
+            val labels = files.map { it.name }
+            filesList.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        }
     }
 }

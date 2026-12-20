@@ -1,5 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">আনরো ড্রাইভ</string>
-    <string name="acc_desc">আনরো ড্রাইভকে আপনার কথামতো স্ক্রিনে ক্লিক, স্ক্রল, লেখা ও স্ক্রিন পড়ার অনুমতি দেয়।</string>
+    <string name="app_name">Anro Drive</string>
 </resources>

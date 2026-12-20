@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "249717882428",
+    "firebase_url": "https://zohir-ludo-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "zohir-ludo",
+    "storage_bucket": "zohir-ludo.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:249717882428:android:465e8229d080a9ace1cd39",
+        "android_client_info": {
+          "package_name": "com.anro.drive"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "249717882428-q072vnp6ugnn8cnrbv6v0ajqa69n5qk1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDMdWFJBQdqcD21C1O3EhCU5cxmw6AAxJM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "249717882428-q072vnp6ugnn8cnrbv6v0ajqa69n5qk1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

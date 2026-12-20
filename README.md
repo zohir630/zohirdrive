@@ -1,51 +1,67 @@
-# আনরো ড্রাইভ (AnroDrive)
+# Anro Drive
 
-ভয়েস এজেন্ট — স্ক্রিন বন্ধ/লক থাকলেও শোনে, বাংলায় উত্তর দেয়, Firebase-এ শেখে।
+A push-to-talk voice assistant for your own phone: speak a command to save a
+note, set a reminder, or upload a file to your own Firebase project — and get
+it back on any of your devices.
 
-## বানানোর ধাপ
-1. Android Studio-তে `AnroDrive` ফোল্ডারটি Open করুন (Gradle sync নিজেই হবে)।
-2. Firebase Console → নতুন প্রজেক্ট → Android অ্যাপ যোগ করুন, package: `com.anro.drive`
-3. `google-services.json` ডাউনলোড করে `app/` ফোল্ডারে রাখুন।
-4. Firebase Console → Authentication → Sign-in method → **Anonymous** চালু করুন।
-5. Firestore Database তৈরি করুন, তারপর Rules-এ `firestore.rules` ফাইলের লেখা বসিয়ে Publish করুন।
-6. ফোনে Run করুন।
+## What it does
 
-## ফোনে প্রথমবার সেটআপ (অ্যাপের ৪টা বোতাম)
-১. অনুমতি (মাইক, কন্টাক্ট, কল, নোটিফিকেশন) ২. ওভারলে (লক/ব্যাকগ্রাউন্ড থেকে অ্যাপ খুলতে)
-৩. ব্যাটারি (Unrestricted/অপ্টিমাইজ নয়) ৪. অ্যাক্সেসিবিলিটি → আনরো ড্রাইভ চালু (ক্লিক/স্ক্রল/স্ক্রিন পড়া)
-তারপর “শুরু করুন” চাপুন। নোটিফিকেশনে “শুনছে” দেখা গেলে চালু আছে।
+- **🎤 Speak** button opens Android's normal speech-recognition screen (same
+  one Google apps use). Nothing records until you tap it.
+- Say **"remind me in 10 minutes to call Rafi"** → schedules a local
+  notification at that time.
+- Say anything else → saved as a text note in Firestore.
+- **Pick file to upload** opens the system file picker. You choose the file;
+  it uploads to Firebase Storage under your own user folder and shows up in
+  the Files list with a download link.
 
-## ব্যবহার
-“আনরো, ফেসবুক খোলো” — আগে “আনরো” বলে ডাকতে হয় (অ্যাপে চেকবক্স দিয়ে বন্ধ করা যায়)।
-শুধু “আনরো” বললে “জি, বলুন” বলবে, তারপর ৮ সেকেন্ডের মধ্যে কমান্ড দিন।
+## What it deliberately does *not* do
 
-বিল্ট-ইন: অ্যাপ খোলা, কল করো <নাম/নম্বর>, টর্চ জ্বালাও/নিভাও, আওয়াজ বাড়াও/কমাও/মিউট,
-কয়টা বাজে, আজ কত তারিখ, ইউটিউবে <কিছু> চালাও, সার্চ করো <কিছু>, ওয়াইফাই/ব্লুটুথ,
-হোম/পিছনে/রিসেন্ট/নোটিফিকেশন/স্ক্রিন লক, নিচে/উপরে স্ক্রল, “<লেখা> এ ক্লিক করো”,
-লেখো <টেক্সট>, স্ক্রিনে কী আছে, ঘুমাও (শোনা বন্ধ)।
+This app does not read or stream your screen, does not use an
+AccessibilityService, does not request SMS/call/contacts access, and never
+installs around Google Play Protect. Every permission (microphone,
+notifications) is requested through the normal Android system dialog, and
+every network action (speech, upload, saving a note) happens because you
+tapped something — nothing runs silently in the background.
 
-## শেখানো (সব Firebase-এ জমা হয়)
-- **শেখো:** “শেখো গান ছাড়ো মানে ইউটিউবে আমার সোনার বাংলা চালাও”
-- **একাধিক কাজ:** “শেখো সকাল মানে টর্চ জ্বালাও তারপর ইউটিউব খোলো”
-- **নিজে নিজে শেখা:** না বুঝলে বলবে “বুঝিনি, কী করব?” — আপনি যে কমান্ড বলবেন সেটা করবে এবং আগের কথাটা তার সঙ্গে শিখে নেবে।
-- **মনে রাখো:** “মনে রাখো আমার গাড়ির নম্বর হলো ১২৩৪” → পরে “আমার গাড়ির নম্বর কত”
-- **ভুলে যাও:** “ভুলে যাও গান ছাড়ো”
-- **কী কী শিখেছ:** শেখা তালিকা শোনায়
-- বেশি ব্যবহার করা স্কিল মিল খোঁজায় অগ্রাধিকার পায়; উচ্চারণ কাছাকাছি হলেও (≥৮০% মিল) চিনে নেয়।
+## One-time Firebase console setup
 
-Firestore: `users/{uid}/skills`, `facts`, `history` — কনসোল থেকেও দেখা/এডিট করা যায়।
+`google-services.json` (package `com.anro.drive`, project `zohir-ludo`) is
+already in `app/`. In the Firebase console for that project:
 
-## সীমাবদ্ধতা (সৎভাবে)
-- লক স্ক্রিনে টর্চ, আওয়াজ, সময়, মনে রাখা তথ্য, উত্তর দেওয়া — কাজ করবে। কিন্তু অন্য অ্যাপ খোলা/কল/ক্লিক করতে সাধারণত ফোন আনলক থাকতে হয়; অ্যাপ লক ভেঙে আনলক করতে পারে না।
-- বাংলা শোনার জন্য ইন্টারনেট ও Google অ্যাপ লাগে। সার্বক্ষণিক শোনা ব্যাটারি খায়।
-- কিছু ফোনে (Xiaomi, Oppo, Vivo, Samsung) ব্যাকগ্রাউন্ড মাইক আটকায় — অটোস্টার্ট/ব্যাটারি “No restrictions” দিন।
-- Android 15 থেকে ফোন রিস্টার্টের পর নিজে মাইক সার্ভিস শুরু করতে পারে না; অ্যাপ খুলে একবার “শুরু করুন” চাপতে হবে।
-- “টুং” মিউট অপশন নোটিফিকেশন ভলিউম চুপ করে দেয় (বন্ধ করলে ফেরত আসে)।
-- এই কোড এখানে কম্পাইল/টেস্ট করা হয়নি (Android SDK ছিল না); প্রথম বিল্ডে ছোটখাটো ত্রুটি এলে ত্রুটির লেখাটা পাঠান।
+1. **Authentication → Sign-in method → Anonymous → Enable.**
+   The app signs in anonymously on first launch so Firestore/Storage rules
+   have a stable `uid` per device. No email/password screen is shown to you.
+2. **Firestore Database → Create database** (if not already created).
+3. **Storage → Get started** (if not already created).
+4. Deploy the included rule files so each device can only read/write its own
+   data:
+   ```
+   firebase deploy --only firestore:rules,storage:rules
+   ```
+   (or paste `firestore.rules` / `storage.rules` into the console's Rules tab).
 
-## GitHub দিয়ে APK বানানো
-1. নতুন GitHub repo খুলে এই ফোল্ডারের সব ফাইল (`.github` সহ) আপলোড করুন (branch: main)।
-2. Repo → Settings → Secrets and variables → Actions → New repository secret:
-   নাম `GOOGLE_SERVICES_JSON`, মান = আপনার `google-services.json` ফাইলের পুরো লেখা (package: com.anro.drive)।
-3. Actions ট্যাব → Build APK → Run workflow (বা নতুন push দিলেই চলে)।
-4. শেষ হলে রানের পাতার নিচে Artifacts থেকে `AnroDrive-debug-apk` নামিয়ে zip খুলে APK ইনস্টল করুন।
+## Building
+
+- **Android Studio**: open the folder, let it sync, Run.
+- **GitHub Actions**: push to `main` (or run the workflow manually) and
+  download `anro-drive-debug` from the run's Artifacts — builds
+  `app-debug.apk` with plain `gradle`, no committed wrapper jar needed.
+
+## Project layout
+
+```
+app/src/main/java/com/anro/drive/
+  AnroApp.kt            Firebase init + notification channel
+  MainActivity.kt        UI, speech recognizer, file picker, command parsing
+  FirebaseRepo.kt         Firestore (notes) + Storage (files) calls
+  ReminderScheduler.kt    AlarmManager scheduling
+  ReminderReceiver.kt     Shows the reminder notification
+firestore.rules, storage.rules   Per-user access rules
+```
+
+## Extending the command grammar
+
+Commands are parsed in `MainActivity.handleCommand()` with a simple regex.
+To add more commands (e.g. "delete the last note", "upload my last photo"),
+add another `Regex(...).find(lower)` branch there.
