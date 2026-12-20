@@ -38,7 +38,8 @@ object Prefs {
 /** স্ক্রিনে লগ/স্ট্যাটাস দেখানোর জন্য */
 object Bus {
     private val lines = ArrayDeque<String>()
-    @Volatile var status: String = "বন্ধ"
+        @Volatile var status: String = "বন্ধ"
+        private set
     var onChange: (() -> Unit)? = null
 
     fun add(s: String) {
