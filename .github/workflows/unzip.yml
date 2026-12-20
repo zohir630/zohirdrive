@@ -1,5 +1,9 @@
 name: Unzip
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
 permissions:
   contents: write
 jobs:
@@ -7,13 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Unzip and commit
         run: |
-          ZIP=$(ls *.zip | head -n1)
-          mkdir /tmp/x && unzip -q "$ZIP" -d /tmp/x
+          ZIP=$(ls *.zip 2>/dev/null | head -n1 || true)
+          if [ -z "$ZIP" ]; then echo "কোনো zip নেই"; exit 0; fi
+          echo "Found: $ZIP"
+          rm -rf /tmp/x && mkdir /tmp/x
+          unzip -q "$ZIP" -d /tmp/x
           rm -rf /tmp/x/__MACOSX /tmp/x/.github /tmp/x/*/.github
-          if [ "$(ls -A /tmp/x | wc -l)" -eq 1 ] && [ -d "/tmp/x/$(ls /tmp/x)" ]; then
-            SRC="/tmp/x/$(ls /tmp/x)"
+          COUNT=$(ls -A /tmp/x | wc -l)
+          FIRST=$(ls -A /tmp/x | head -n1)
+          if [ "$COUNT" -eq 1 ] && [ -d "/tmp/x/$FIRST" ]; then
+            SRC="/tmp/x/$FIRST"
           else
             SRC=/tmp/x
           fi
